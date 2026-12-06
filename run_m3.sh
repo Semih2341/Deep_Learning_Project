@@ -34,6 +34,7 @@ for seed in 20200220 1 2; do
   done
 done
 "$PY" src/summarize_m3.py | log
+"$PY" src/stats_m3.py | log                     # Wilcoxon tests over the 9 subjects
 
 # 4) which channels / frequency bands do the pretrained models use (occlusion analysis)
 "$PY" -W ignore src/analyze_m3.py --data-npz "$DATA" --pretrained "$MODELS" 2>&1 | log

@@ -74,7 +74,8 @@ tutorial does. Shapes for all 9 subjects are in `results/data_splits.json`.
 │   ├── summarize_m2.py      # M2 results table → results_m2/summary.{md,csv}
 │   ├── calibrate.py         # M3: scratch / align-only / fine-tune with n calibration trials of a new user
 │   ├── analyze_m3.py        # M3: channel and frequency-band occlusion of the pretrained models
-│   └── summarize_m3.py      # M3: setting selection on validation, results tables
+│   ├── summarize_m3.py      # M3: setting selection on validation, results tables
+│   └── stats_m3.py          # M3: Wilcoxon tests over subjects → results_m3/stats.{md,json}
 ├── results/
 │   ├── <mode>_seed<seed>/subject_XX.json   # per-subject results, history, predictions
 │   ├── logs/                # raw training logs
@@ -82,7 +83,7 @@ tutorial does. Shapes for all 9 subjects are in `results/data_splits.json`.
 │   ├── summary.csv
 │   └── summary.md
 ├── results_m2/              # M2: <protocol>_<model>[_ea][_aug]_seed<seed>/subject_XX.json, logs, summary
-├── results_m3/              # M3: pretrain/, calib/<run>/subject_XX.json, analysis/, selected.json, summary, logs
+├── results_m3/              # M3: pretrain/, calib/<run>/subject_XX.json, analysis/, selected.json, summary, stats, logs
 ├── results_gpu/             # independent re-run of M1 on a second machine (GPU)
 ├── REPRODUCTION_GPU.md      # comparison of the GPU re-run with the original runs
 ├── results_m2_mac/          # M2 B0 and E4 re-run on a second machine (CPU)
@@ -375,7 +376,8 @@ file (`env` field). Total GPU training time for all runs was ≈ 3 h.
 ## Milestone 3 – Contribute
 
 Code: `src/calibrate.py` (calibration experiment), `src/analyze_m3.py` (channel / band analysis),
-`src/summarize_m3.py` (selection on validation + tables), `run_m3.sh` (everything) and
+`src/summarize_m3.py` (selection on validation + tables), `src/stats_m3.py` (subject-level
+significance tests), `run_m3.sh` (everything) and
 `notebooks/03_calibration.ipynb` (tables, figures and error analysis, saved with outputs).
 
 ### Research question
@@ -471,6 +473,26 @@ protocol, the validation accuracy and per-subject values, are in
 | scratch | 240 | 79.9 | 52.4 | 82.6 | 66.6 | 55.3 | 45.4 | 80.1 | 81.4 | 76.6 | |
 | fine-tune | 240 | 83.7 | 47.1 | 86.1 | 62.5 | 54.3 | 50.7 | 84.3 | 77.4 | 76.7 | 5/9 |
 
+**Is the gain significant across subjects?** The ± above is the spread over seeds. To test
+across people, each subject's accuracy is averaged over the 3 seeds and the 9 paired
+differences are tested with an exact two-sided Wilcoxon signed-rank test, Holm-corrected over
+the six values of n (`src/stats_m3.py`). With 9 subjects the smallest possible p is 0.0039, and
+after the correction 0.023. Realistic alignment:
+
+| n | Fine-tune − scratch: mean Δ (pp) | better | p (Holm) | Fine-tune − align only: mean Δ (pp) | better | p (Holm) |
+|---|---|---|---|---|---|---|
+| 8 | +19.11 | 9/9 | **0.023** | +4.71 | 8/9 | **0.023** |
+| 16 | +18.00 | 9/9 | **0.023** | +6.02 | 8/9 | **0.023** |
+| 32 | +15.17 | 9/9 | **0.023** | +9.13 | 9/9 | **0.023** |
+| 64 | +11.09 | 9/9 | **0.023** | +12.72 | 9/9 | **0.023** |
+| 128 | +5.45 | 8/9 | **0.023** | +16.42 | 9/9 | **0.023** |
+| 240 | +0.28 | 5/9 | 0.910 | +21.27 | 9/9 | **0.023** |
+
+The session-alignment protocol gives the same picture: fine-tune beats scratch for n ≤ 128
+(p = 0.023), not at 240 (p = 0.57). One exception: with 8 labeled trials, fine-tuning is not
+significantly better than align only (+2.9 pp, 5/9 subjects, p = 0.25). Full tables:
+[`results_m3/stats.md`](results_m3/stats.md).
+
 **Which channels and bands does the model use?** This is an occlusion analysis of the 27
 pretrained models on their held-out subject (`src/analyze_m3.py`, notebook section 6). The intact
 accuracy is 50.8 %. The table shows the accuracy drop in pp, mean over subjects, ± std over seeds:
@@ -496,7 +518,9 @@ accuracy is 50.8 %. The table shows the accuracy drop in pp, mean over subjects,
   new user's own data is scarce. To reach the within-subject level (~69–71 %), all 240 trials are
   still needed.
 - **It holds for every subject.** At 8 and 32 trials, fine-tuning beats scratch in all 27
-  subject × seed runs. The seed std (≤ 2 pp) is far smaller than the gains.
+  subject × seed runs. The seed std (≤ 2 pp) is far smaller than the gains. Across subjects the
+  gain is significant for every n up to 128 (Wilcoxon, Holm p = 0.023, the smallest value
+  possible with 9 subjects) and not at 240 (p = 0.91).
 - **Unlabeled alignment alone already gives most of the zero-shot gain.** Without alignment, the
   pretrained model is at chance on a new user (29.0 %). Aligning with only 8 unlabeled trials
   gives 47.3 %. More unlabeled trials from the same day do not help (flat at ~48 %), because the
@@ -555,8 +579,10 @@ Removing the mu band hurts tongue and right hand most, and removing high beta hu
 - **Occlusion analysis:** zeroing a channel creates an input the model never saw, and aligned
   channels are close to, but not identical to, electrodes. The maps show reliance, not causal
   brain sources.
-- **Statistics and reproducibility:** ± is the seed spread, not a subject-level significance
-  test, and with 9 subjects the per-subject results are noisy. GPU runs are not bit-identical.
+- **Statistics and reproducibility:** ± in the tables is the seed spread. The subject-level
+  Wilcoxon test has little power with 9 subjects (p cannot go below 0.0039), so a
+  non-significant result, e.g. at 240 trials, means "no evidence of a difference", not "proven
+  equal". The occlusion results were not tested. GPU runs are not bit-identical.
   Two runs crashed with a cuDNN error while two processes shared the GPU (visible in
   `results_m3/logs/run_m3.log`). Those subjects were re-run in full, since a result file is only
   written when a subject finishes.
@@ -567,13 +593,15 @@ Removing the mu band hurts tongue and right hand most, and removing high beta hu
 python src/prepare_data.py --subjects all --save-npz ../data_npz   # cached arrays (once, as in M2)
 bash run_m3.sh python ../data_npz ../models_m3                      # pretraining, tuning, main runs, occlusion
 python src/summarize_m3.py                                           # results_m3/summary.{md,csv}
+python src/stats_m3.py                                               # results_m3/stats.{md,json}
 ```
 
 `run_m3.sh` runs, in order:
 1. LOSO pretraining with saved weights (`improve.py --save-model ../models_m3`, ~16 min)
 2. the tuning runs on validation, then `summarize_m3.py --select` → `results_m3/selected.json`
 3. the main runs with the selected settings (3 seeds × 2 alignment references)
-4. the occlusion analysis
+4. the subject-level significance tests (`stats_m3.py`)
+5. the occlusion analysis
 
 All calibration runs together took ≈ 2 h on the RTX 5050 laptop GPU. Finished subjects are
 skipped, so the script can be restarted. The model weights (`*.pt`) are not committed, because

@@ -22,7 +22,8 @@ Inputs are the cached arrays written by
 Usage:
     python src/improve.py --protocol within --model shallow --seed 1 --data-npz ../data_npz
     python src/improve.py --protocol loso --model eegnet --ea --seed 1 --data-npz ../data_npz
-    python src/improve.py --protocol loso --model shallow --ea --seed 1 --save-model ../models_m3 \n        --out-dir results_m3/pretrain   # Milestone 3: keep the pretrained LOSO weights
+    python src/improve.py --protocol loso --model shallow --ea --seed 1 --save-model ../models_m3 \\
+        --out-dir results_m3/pretrain   # Milestone 3: keep the pretrained LOSO weights
 """
 
 import argparse
