@@ -22,6 +22,8 @@ Inputs are the cached arrays written by
 Usage:
     python src/improve.py --protocol within --model shallow --seed 1 --data-npz ../data_npz
     python src/improve.py --protocol loso --model eegnet --ea --seed 1 --data-npz ../data_npz
+    python src/improve.py --protocol loso --model shallow --ea --seed 1 --save-model ../models_m3 \\
+        --out-dir results_m3/pretrain   # Milestone 3: keep the pretrained LOSO weights
 """
 
 import argparse
@@ -203,6 +205,10 @@ def run_unit(args, test_subject, device):
     model.load_state_dict(best["state"])
     _, train_acc, _, _ = evaluate(model, Xtr, ytr)
     test_loss, test_acc, y_true, y_pred = evaluate(model, Xte, yte)  # single final evaluation
+    if args.save_model:
+        mdir = Path(args.save_model) / run_name(args)
+        mdir.mkdir(parents=True, exist_ok=True)
+        torch.save(best["state"], mdir / f"subject_{test_subject:02d}.pt")
     return {
         "protocol": args.protocol, "model": args.model, "ea": args.ea, "augment": args.augment,
         "seed": args.seed, "test_subject": test_subject, "epochs": args.epochs,
@@ -247,6 +253,8 @@ def main():
     parser.add_argument("--data-npz", default="../data_npz")
     parser.add_argument("--out-dir", default="results_m2")
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--save-model", default=None,
+                        help="folder for the valid-selected weights (<run>/subject_XX.pt), used by calibrate.py")
     args = parser.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"

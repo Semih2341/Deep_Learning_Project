@@ -11,7 +11,7 @@ or no calibration data.
 |---|---|---|
 | M1 – Reproduce | Cropped ShallowFBCSPNet tutorial, 100 epochs, all 9 subjects | done |
 | M2 – Improve | EEGNet, EEGConformer, augmentation, Euclidean alignment, leave-one-subject-out | done |
-| M3 – Contribute | Calibration trials, pretraining, channel / frequency analysis | – |
+| M3 – Contribute | How many calibration trials a new user needs (fine-tuning a cross-subject model); which channels / frequency bands the model uses | done |
 
 ## Team
 
@@ -64,13 +64,18 @@ tutorial does. Shapes for all 9 subjects are in `results/data_splits.json`.
 ├── notebooks/
 │   ├── 00_data_exploration.ipynb  # data source, exploration plots, preparation, train/valid/test output
 │   ├── 01_reproduce.ipynb         # training + results of Milestone 1 (Colab or local)
-│   └── 02_improve.ipynb           # Milestone 2: results table, figures (saved with outputs)
+│   ├── 02_improve.ipynb           # Milestone 2: results table, figures (saved with outputs)
+│   └── 03_calibration.ipynb       # Milestone 3: calibration curves, error analysis, channels / bands
 ├── src/
 │   ├── prepare_data.py      # builds the train / valid / test sets, writes results/data_splits.json
 │   ├── reproduce.py         # preprocessing, model, training + evaluation of one or more subjects
 │   ├── summarize.py         # collects results into summary.csv / summary.md
 │   ├── improve.py           # M2: EEGNet / EEGConformer / EA / augmentation, within-subject + LOSO
-│   └── summarize_m2.py      # M2 results table → results_m2/summary.{md,csv}
+│   ├── summarize_m2.py      # M2 results table → results_m2/summary.{md,csv}
+│   ├── calibrate.py         # M3: scratch / align-only / fine-tune with n calibration trials of a new user
+│   ├── analyze_m3.py        # M3: channel and frequency-band occlusion of the pretrained models
+│   ├── summarize_m3.py      # M3: setting selection on validation, results tables
+│   └── stats_m3.py          # M3: Wilcoxon tests over subjects → results_m3/stats.{md,json}
 ├── results/
 │   ├── <mode>_seed<seed>/subject_XX.json   # per-subject results, history, predictions
 │   ├── logs/                # raw training logs
@@ -78,11 +83,13 @@ tutorial does. Shapes for all 9 subjects are in `results/data_splits.json`.
 │   ├── summary.csv
 │   └── summary.md
 ├── results_m2/              # M2: <protocol>_<model>[_ea][_aug]_seed<seed>/subject_XX.json, logs, summary
+├── results_m3/              # M3: pretrain/, calib/<run>/subject_XX.json, analysis/, selected.json, summary, stats, logs
 ├── results_gpu/             # independent re-run of M1 on a second machine (GPU)
 ├── REPRODUCTION_GPU.md      # comparison of the GPU re-run with the original runs
 ├── results_m2_mac/          # M2 B0 and E4 re-run on a second machine (CPU)
 ├── REPRODUCTION_M2_MAC.md   # comparison of that re-run with results_m2/
 ├── run_m2.sh                # runs every M2 experiment
+├── run_m3.sh                # runs every M3 experiment
 └── requirements.txt
 ```
 
@@ -92,6 +99,7 @@ tutorial does. Shapes for all 9 subjects are in `results/data_splits.json`.
 1. `notebooks/00_data_exploration.ipynb`: data source, exploration, preparation, train/valid/test sets.
 2. `notebooks/01_reproduce.ipynb`: training and results.
 3. `notebooks/02_improve.ipynb`: Milestone 2 results (see [Milestone 2 – Improve](#milestone-2--improve)).
+4. `notebooks/03_calibration.ipynb`: Milestone 3 results (see [Milestone 3 – Contribute](#milestone-3--contribute)).
 
 **Colab / Kaggle:** open `notebooks/01_reproduce.ipynb`. By default it only loads the stored
 results from `results/` and shows the tables and confusion matrices (no training). Set
@@ -363,6 +371,252 @@ everything again.
 2.11.0+cu128, **braindecode 2.0.0**, MNE 1.13.2, MOABB 1.7.2. M1 used braindecode 1.8.1
 (`requirements.txt`), and `improve.py` works with both. The versions are stored in every result
 file (`env` field). Total GPU training time for all runs was ≈ 3 h.
+
+
+## Milestone 3 – Contribute
+
+Code: `src/calibrate.py` (calibration experiment), `src/analyze_m3.py` (channel / band analysis),
+`src/summarize_m3.py` (selection on validation + tables), `src/stats_m3.py` (subject-level
+significance tests), `run_m3.sh` (everything) and
+`notebooks/03_calibration.ipynb` (tables, figures and error analysis, saved with outputs).
+
+### Research question
+
+**How many calibration trials does a new user need, and does a model pretrained on other people
+reduce that number?**
+
+Why it matters: in M2 a model trained on 8 other subjects reached only 50.9 % on an unseen
+subject (L1), against 70.8 % for a model trained on the subject's own 240 trials (E4). In a real
+BCI every calibration trial costs the user several seconds of focused imagery, so the useful
+number is *how many trials* are needed to reach a usable accuracy, and whether pretraining saves
+some of them.
+
+As a second, smaller question (also from the topic list) we asked **which channels and frequency
+bands the cross-subject model uses**, to check that it relies on motor-related brain activity
+and not on artifacts.
+
+### Experiment design
+
+For each target subject k (9 folds) and each seed (20200220, 1, 2):
+
+- **Pretrained model:** ShallowFBCSPNet + Euclidean alignment trained leave-one-subject-out on the
+  other 8 subjects (the M2 setting L1, now saved with `improve.py --save-model`). Subject k is
+  never seen in pretraining.
+- **Calibration set:** n ∈ {8, 16, 32, 64, 128, 240} labeled trials from runs 0–4 of subject k's
+  `0train` session, class-balanced and nested (the 16-trial set contains the 8-trial set).
+- **Validation:** run 5 of `0train` (48 trials). **Test:** the `1test` session (288 trials,
+  recorded on another day), evaluated once at the end. This is the same split as in M1 and M2.
+- **Methods compared on the same n trials:**
+  - **Scratch (baseline):** ShallowFBCSPNet trained from random weights on the n trials only,
+    which is how a decoder is calibrated for a new user today.
+  - **Align only:** the pretrained model, no training. The new user's data is only re-aligned
+    with the n trials. This uses **no labels**.
+  - **Fine-tune:** the pretrained model, re-aligned, then trained on the n labeled trials.
+- **Alignment reference** of the new user (`--ea-ref`):
+  - **calib (main, realistic):** R is computed from the n calibration trials only and applied to
+    all of the user's data. Nothing from the test session is used.
+  - **session (as in M2):** every session is aligned with its own R, so the test session uses
+    its own unlabeled trials.
+- **Comparable conditions:** every training run has the same budget (800 AdamW steps, cosine
+  decay, batch min(64, 2n windows)). The primary result is the model after the full budget, a
+  rule fixed in advance, because a new user cannot provide 48 extra labeled trials for early
+  stopping. The valid-selected checkpoint is reported as a secondary result.
+- **Tuning on validation only:** the learning rate (scratch: 6.25e-4 / 2e-3) and the fine-tuning
+  setting (all layers or only the classifier; lr 1e-4 / 6.25e-4 / 2e-3) were chosen by the mean
+  validation accuracy over all subjects and n, with seed 20200220. One setting is used for every
+  subject and n. Result (`results_m3/selected.json`): scratch lr 2e-3 (validation 50.0 % vs.
+  49.9 %), and fine-tuning **all layers** with lr 6.25e-4 (validation 59.0 %). Training only the
+  classifier was clearly worse (53.2 %).
+- **3 seeds** for every row, reported as the mean over the 9 subjects per seed, then mean ± std
+  over the seeds. The seed changes the pretrained model, which trials are drawn, and the training
+  randomness.
+
+### Results
+
+**Main result: alignment from the calibration trials only (no test-session data used).** Test
+accuracy (%), 3 seeds, model after the full budget:
+
+| Calibration trials n | Scratch (baseline) | Align only (no labels) | **Fine-tune** | Δ fine-tune − scratch (pp) | Fine-tune, valid-selected |
+|---|---|---|---|---|---|
+| 0 | – | 28.99 ± 1.12 (unaligned) | – | – | – |
+| 8 | 32.88 ± 1.29 | 47.29 ± 1.28 | **51.99 ± 1.06** | **+19.11 ± 1.68** | 52.11 ± 1.01 |
+| 16 | 36.03 ± 1.17 | 48.02 ± 0.75 | **54.04 ± 1.14** | +18.00 ± 2.06 | 54.13 ± 1.07 |
+| 32 | 41.76 ± 1.61 | 47.80 ± 0.95 | **56.93 ± 1.87** | +15.17 ± 1.82 | 56.70 ± 1.61 |
+| 64 | 49.72 ± 0.76 | 48.08 ± 0.62 | **60.80 ± 1.21** | +11.09 ± 0.62 | 59.98 ± 1.57 |
+| 128 | 58.81 ± 0.72 | 47.84 ± 0.58 | **64.26 ± 0.83** | +5.45 ± 0.12 | 63.58 ± 0.89 |
+| 240 | 68.92 ± 0.48 | 47.93 ± 0.62 | **69.20 ± 0.88** | +0.28 ± 1.28 | 68.48 ± 1.08 |
+
+**Alignment per session (M2 protocol, uses the unlabeled test session):**
+
+| Calibration trials n | Scratch | Align only (= M2 L1) | **Fine-tune** | Δ fine-tune − scratch (pp) |
+|---|---|---|---|---|
+| 0 | – | 50.77 ± 0.52 | – | – |
+| 8 | 32.38 ± 0.39 | 50.77 ± 0.52 | **53.64 ± 1.32** | +21.26 ± 1.71 |
+| 32 | 42.35 ± 0.85 | 50.77 ± 0.52 | **59.85 ± 1.50** | +17.50 ± 1.77 |
+| 64 | 52.67 ± 1.14 | 50.77 ± 0.52 | **64.70 ± 1.00** | +12.02 ± 1.35 |
+| 128 | 62.24 ± 1.00 | 50.77 ± 0.52 | **68.75 ± 0.72** | +6.51 ± 1.52 |
+| 240 | 72.03 ± 0.23 | 50.77 ± 0.52 | **72.87 ± 0.16** | +0.84 ± 0.31 |
+
+References from earlier milestones: M2 L1 (zero-shot LOSO + EA) 50.87 %, M2 E4 (within-subject,
+240 trials + session EA, valid-selected) 70.77 %. The full tables, including n = 16 for the session
+protocol, the validation accuracy and per-subject values, are in
+[`results_m3/summary.md`](results_m3/summary.md).
+
+**Per subject** (realistic alignment, test %, mean over seeds):
+
+| Method | n | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | better than scratch |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| scratch | 8 | 42.8 | 24.5 | 36.7 | 30.3 | 28.5 | 24.9 | 31.5 | 34.7 | 42.0 | |
+| fine-tune | 8 | 69.9 | 33.1 | 65.2 | 43.1 | 36.7 | 41.8 | 50.8 | 59.6 | 67.8 | 9/9 |
+| scratch | 32 | 52.9 | 31.8 | 47.3 | 38.8 | 29.5 | 29.2 | 43.1 | 49.7 | 53.6 | |
+| fine-tune | 32 | 73.7 | 35.0 | 74.3 | 50.8 | 38.4 | 44.3 | 61.1 | 67.0 | 67.7 | 9/9 |
+| scratch | 240 | 79.9 | 52.4 | 82.6 | 66.6 | 55.3 | 45.4 | 80.1 | 81.4 | 76.6 | |
+| fine-tune | 240 | 83.7 | 47.1 | 86.1 | 62.5 | 54.3 | 50.7 | 84.3 | 77.4 | 76.7 | 5/9 |
+
+**Is the gain significant across subjects?** The ± above is the spread over seeds. To test
+across people, each subject's accuracy is averaged over the 3 seeds and the 9 paired
+differences are tested with an exact two-sided Wilcoxon signed-rank test, Holm-corrected over
+the six values of n (`src/stats_m3.py`). With 9 subjects the smallest possible p is 0.0039, and
+after the correction 0.023. Realistic alignment:
+
+| n | Fine-tune − scratch: mean Δ (pp) | better | p (Holm) | Fine-tune − align only: mean Δ (pp) | better | p (Holm) |
+|---|---|---|---|---|---|---|
+| 8 | +19.11 | 9/9 | **0.023** | +4.71 | 8/9 | **0.023** |
+| 16 | +18.00 | 9/9 | **0.023** | +6.02 | 8/9 | **0.023** |
+| 32 | +15.17 | 9/9 | **0.023** | +9.13 | 9/9 | **0.023** |
+| 64 | +11.09 | 9/9 | **0.023** | +12.72 | 9/9 | **0.023** |
+| 128 | +5.45 | 8/9 | **0.023** | +16.42 | 9/9 | **0.023** |
+| 240 | +0.28 | 5/9 | 0.910 | +21.27 | 9/9 | **0.023** |
+
+The session-alignment protocol gives the same picture: fine-tune beats scratch for n ≤ 128
+(p = 0.023), not at 240 (p = 0.57). One exception: with 8 labeled trials, fine-tuning is not
+significantly better than align only (+2.9 pp, 5/9 subjects, p = 0.25). Full tables:
+[`results_m3/stats.md`](results_m3/stats.md).
+
+**Which channels and bands does the model use?** This is an occlusion analysis of the 27
+pretrained models on their held-out subject (`src/analyze_m3.py`, notebook section 6). The intact
+accuracy is 50.8 %. The table shows the accuracy drop in pp, mean over subjects, ± std over seeds:
+
+| Removed | C3 | C4 | CPz | CP3 | CP2 | … Fz |
+|---|---|---|---|---|---|---|
+| one channel | 6.21 ± 1.17 | 4.21 ± 0.77 | 3.69 ± 0.91 | 2.94 ± 0.52 | 2.92 ± 1.16 | < 1 |
+
+| Removed band | theta 4–8 | **mu/alpha 8–13** | low beta 13–20 | high beta 20–30 | gamma 30–38 |
+|---|---|---|---|---|---|
+| accuracy drop (pp) | 1.38 ± 0.31 | **12.81 ± 1.04** | 1.25 ± 0.82 | 3.59 ± 0.42 | 0.76 ± 0.49 |
+
+### Discussion
+
+**Answer to the research question.**
+- **Pretraining reduces the number of calibration trials a lot.** With 8 trials (2 per class,
+  well under a minute of imagery), fine-tuning reaches 52.0 %, against 32.9 % when training from
+  scratch (+19.1 pp). Training from scratch needs 64 trials to reach 50 %. With 64 trials,
+  fine-tuning (60.8 %) beats training from scratch with 128 (58.8 %), so pretraining **at least
+  halves** the calibration needed for a given accuracy up to ~60 %.
+- **The benefit shrinks to zero with a full calibration session.** At 240 trials, fine-tuning and
+  scratch are equal (+0.3 ± 1.3 pp, 5/9 subjects better). The other subjects only help when the
+  new user's own data is scarce. To reach the within-subject level (~69–71 %), all 240 trials are
+  still needed.
+- **It holds for every subject.** At 8 and 32 trials, fine-tuning beats scratch in all 27
+  subject × seed runs. The seed std (≤ 2 pp) is far smaller than the gains. Across subjects the
+  gain is significant for every n up to 128 (Wilcoxon, Holm p = 0.023, the smallest value
+  possible with 9 subjects) and not at 240 (p = 0.91).
+- **Unlabeled alignment alone already gives most of the zero-shot gain.** Without alignment, the
+  pretrained model is at chance on a new user (29.0 %). Aligning with only 8 unlabeled trials
+  gives 47.3 %. More unlabeled trials from the same day do not help (flat at ~48 %), because the
+  test is recorded on another day. Aligning the test session with its own unlabeled data (M2
+  protocol) gives 50.8 %, and it raises the trained models by up to 4.5 pp (more with larger n). With 8 labeled trials,
+  fine-tuning (52.0 %) is already better than the M2 zero-shot model, and it uses no
+  test-session data at all.
+- **The whole network must adapt.** On validation, fine-tuning all layers clearly beat training
+  only the classifier (59.0 vs. 53.2 %). The new user's spatio-temporal features differ, not only
+  the decision boundary.
+
+**Error analysis** (notebook section 5).
+- *Who gains:* the largest gains (+25 to +28 pp at n = 8) are for subjects 1, 3, 8 and 9, where
+  the other subjects already transfer well (align-only ≈ 57–66 %). The smallest gains are for
+  subjects 2 and 5 (+8 pp), who are also hard within-subject (52–55 % with 240 trials). At n = 128,
+  fine-tuning is slightly worse than scratch only for subject 2 (−2 pp). For a user whose
+  patterns are unlike everyone else's, pretraining helps little.
+- *Which classes:* the cross-subject model transfers the hand classes best (align-only recall
+  58 % left / 49 % right at n = 16) and **feet** worst (35 %, confused with tongue and left hand). The
+  first labeled trials mainly fix the feet class (50 % after fine-tuning with 16 trials).
+- *Checkpoint rule:* the valid-selected checkpoint is never better than the fixed-budget model
+  by more than 0.1 pp, and up to 1.4 pp worse. This confirms the M2 observation that 48 validation trials are too few to choose
+  epochs reliably, so the fixed budget is the better primary rule.
+
+**Channels and bands.** The model relies mostly on the sensorimotor electrodes (C3, C4, CPz,
+CP3) and on the **mu band (8–13 Hz)**, followed by high beta (20–30 Hz). Frontal electrodes (Fz,
+which would pick up eye artifacts) and the theta/gamma bands matter little. The class-wise maps
+show lateralization. Zeroing C3 makes the model predict *right hand* more often (+20 pp recall),
+and zeroing C4 does the same for the left hand (+18 pp). A zeroed channel looks like a complete
+power loss, and hand motor imagery lowers mu power over the opposite hemisphere (event-related
+desynchronization). So the cross-subject model uses the expected neurophysiology, not artifacts.
+Removing the mu band hurts tongue and right hand most, and removing high beta hurts feet.
+
+**Unsuccessful / negative results.**
+- Fine-tuning brings no gain with a full calibration session (240 trials).
+- Fine-tuning only the classifier was worse than full fine-tuning.
+- More *unlabeled* trials for alignment did not help beyond 8.
+- Our first channel analysis zeroed electrodes *before* the alignment. Every model then dropped
+  to chance for every electrode (−24 pp), because R^-½ mixes all channels. We therefore occlude
+  in the aligned space, where the symmetric (ZCA) whitening keeps each channel closest to its
+  electrode.
+
+**Limitations.**
+- **Dataset size:** only 9 subjects from one dataset, and the pretraining set is just 8 subjects.
+  The topic's question on pretraining with a *larger* EEG dataset (e.g. PhysioNet MI, 109
+  subjects) was not done. It needs channel and sampling-rate harmonization and is left for
+  future work.
+- **Validation set:** the target's run 5 (48 labeled trials) is used for tuning. A real new user
+  would not provide it. We limited its role to one global setting for all users, and we report
+  the fixed-budget model, so no per-user decision uses it.
+- **Different recording day:** calibration trials come from day 1 and the test from day 2. The
+  numbers therefore include the session shift, which is realistic but makes them lower than
+  same-day accuracy.
+- **Model and tuning:** one architecture (ShallowFBCSPNet) and a small tuning grid. A better
+  fine-tuning recipe (e.g. layer-wise learning rates) could change the curves.
+- **Occlusion analysis:** zeroing a channel creates an input the model never saw, and aligned
+  channels are close to, but not identical to, electrodes. The maps show reliance, not causal
+  brain sources.
+- **Statistics and reproducibility:** ± in the tables is the seed spread. The subject-level
+  Wilcoxon test has little power with 9 subjects (p cannot go below 0.0039), so a
+  non-significant result, e.g. at 240 trials, means "no evidence of a difference", not "proven
+  equal". The occlusion results were not tested. GPU runs are not bit-identical.
+  Two runs crashed with a cuDNN error while two processes shared the GPU (visible in
+  `results_m3/logs/run_m3.log`). Those subjects were re-run in full, since a result file is only
+  written when a subject finishes.
+
+### How to run
+
+```bash
+python src/prepare_data.py --subjects all --save-npz ../data_npz   # cached arrays (once, as in M2)
+bash run_m3.sh python ../data_npz ../models_m3                      # pretraining, tuning, main runs, occlusion
+python src/summarize_m3.py                                           # results_m3/summary.{md,csv}
+python src/stats_m3.py                                               # results_m3/stats.{md,json}
+```
+
+`run_m3.sh` runs, in order:
+1. LOSO pretraining with saved weights (`improve.py --save-model ../models_m3`, ~16 min)
+2. the tuning runs on validation, then `summarize_m3.py --select` → `results_m3/selected.json`
+3. the main runs with the selected settings (3 seeds × 2 alignment references)
+4. the subject-level significance tests (`stats_m3.py`)
+5. the occlusion analysis
+
+All calibration runs together took ≈ 2 h on the RTX 5050 laptop GPU. Finished subjects are
+skipped, so the script can be restarted. The model weights (`*.pt`) are not committed, because
+step 1 recreates them. A single setting:
+
+```bash
+python src/calibrate.py --method finetune --scope full --lr 6.25e-4 --ea-ref calib --seed 1
+python src/calibrate.py --method scratch --lr 2e-3 --ea-ref calib --n-trials 8,240 --subjects 3
+```
+
+`notebooks/03_calibration.ipynb` loads the stored results (`RERUN = True` runs everything again).
+Results: `results_m3/calib/<method>_<ea-ref>[_<scope>]_lr<lr>_seed<seed>/subject_XX.json` (all n,
+validation curves, test predictions), `results_m3/pretrain/` (the LOSO runs) and
+`results_m3/analysis/occlusion.json`. The environment is the same as in M2 (braindecode 2.0.0,
+RTX 5050).
 
 
 ## References
