@@ -1,0 +1,52 @@
+{
+ "finetune": {
+  "scope": "full",
+  "lr": 0.000625,
+  "valid": 59.03,
+  "args": "--scope full --lr 0.000625"
+ },
+ "scratch": {
+  "scope": "",
+  "lr": 0.002,
+  "valid": 50.0,
+  "args": "--lr 0.002"
+ },
+ "tuning": [
+  {
+   "method": "finetune",
+   "scope": "full",
+   "lr": 0.000625,
+   "mean valid acc (%)": 59.03
+  },
+  {
+   "method": "finetune",
+   "scope": "full",
+   "lr": 0.0001,
+   "mean valid acc (%)": 58.1
+  },
+  {
+   "method": "finetune",
+   "scope": "head",
+   "lr": 0.000625,
+   "mean valid acc (%)": 53.24
+  },
+  {
+   "method": "finetune",
+   "scope": "head",
+   "lr": 0.002,
+   "mean valid acc (%)": 53.13
+  },
+  {
+   "method": "scratch",
+   "scope": "",
+   "lr": 0.002,
+   "mean valid acc (%)": 50.0
+  },
+  {
+   "method": "scratch",
+   "scope": "",
+   "lr": 0.000625,
+   "mean valid acc (%)": 49.88
+  }
+ ]
+}
