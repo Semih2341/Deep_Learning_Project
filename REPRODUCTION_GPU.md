@@ -61,6 +61,6 @@ python src/summarize.py --results-dir results_gpu
   by +1.08 pp (71.05 vs 69.97). The paper reports +1.8 pp, and the single seed on `main` gave
   +1.6 pp. Subject 3 benefits most (+3.7 pp, 88.54 ± 0.60). The gap to the paper's 73.7 %
   (−2.65 pp) stays at the edge of the 1–3 pp range that the course considers normal.
-- **Run time.** On the GPU, one subject trains for 100 epochs in 10–20 s when the laptop is
-  not throttled. Data loading and preprocessing take longer than training. Wall-clock times in
-  the JSON files vary (up to ~5 min per subject) with the laptop's power state.
+- **Run time.** On the GPU, one subject trains for 100 epochs in about 20–35 s (median per run).
+  Data loading and preprocessing take longer than training. The training times in the JSON files
+  vary with the laptop's power state: two single subjects took 35 and 42 min.

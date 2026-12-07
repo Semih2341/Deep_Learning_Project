@@ -25,7 +25,7 @@ python src/improve.py --protocol within --model shallow --ea  --seed {20200220,1
 python src/summarize_m2.py --results-dir results_m2_mac
 ```
 
-Training time was ≈ 3.5 min per subject on the CPU (≈ 3.5 h for all 54 runs).
+Training time was ≈ 3.5 min per subject on the CPU (≈ 3.7 h for all 54 runs).
 
 ## Results (trial-wise test accuracy on session `1test`, %, mean ± std over 3 seeds)
 

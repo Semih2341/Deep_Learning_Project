@@ -31,7 +31,7 @@ as *001-2014*. In MOABB it is called `BNCI2014_001`.
 **Download.** Automatic. `braindecode.datasets.MOABBDataset` asks MOABB for a subject, and MOABB
 downloads the original `.mat` files from the BNCI server on first use (~80 MB per subject). It
 caches them in the MNE data folder (`--data-dir`, or Google Drive on Colab) and returns MNE `Raw`
-objects. If the server is down, the download is retried up to 5 times.
+objects. If the server is down, the download is tried up to 5 times, 60 s apart.
 
 **Content.** 9 subjects × 2 sessions recorded on different days (`0train`, `1test`). Each session
 has 6 runs × 48 trials = 288 trials, balanced over 4 classes (left hand, right hand, feet, tongue;
@@ -164,9 +164,9 @@ chance level 25 %), seed 20200220, 4–38 Hz band as in the tutorial.
 | `clean` (fixed 100 epochs) | 80.56 | 43.06 | **84.38** | 66.67 | 59.72 | 54.17 | 86.46 | 76.04 | 78.47 | **69.95 ± 14.96** |
 | Epoch selected in `tutorial` | 42 | 11 | 14 | 13 | 18 | 11 | 33 | 32 | 21 | |
 
-Std is across the 9 subjects. Full tables (train accuracy, epochs, timing) are in
-[`results/summary.md`](results/summary.md); per-subject histories and predictions are in
-`results/<run>/subject_XX.json`.
+Std is across the 9 subjects. Full tables (train accuracy, selected and run epochs) are in
+[`results/summary.md`](results/summary.md), training times in `results/summary.csv`, and
+per-subject histories and predictions in `results/<run>/subject_XX.json`.
 
 **Seed variation (`clean`, 3 seeds: 20200220, 1, 2)**
 
@@ -175,7 +175,7 @@ Std is across the 9 subjects. Full tables (train accuracy, epochs, timing) are i
 | Mean over seeds | 79.75 | 43.98 | **84.14** | 67.48 | 59.38 | 53.24 | 87.15 | 75.93 | 79.98 | **70.11** |
 | Std over seeds | 1.12 | 0.87 | 0.40 | 1.40 | 0.35 | 1.06 | 0.69 | 0.20 | 1.31 | 0.16 |
 
-The 9-subject mean is 70.25 / 70.14 / 69.95 for the three seeds, i.e. **70.11 ± 0.16 %**.
+The 9-subject mean is 69.95 / 70.25 / 70.14 for seeds 20200220 / 1 / 2, i.e. **70.11 ± 0.16 %**.
 Run-to-run variation (≤ 1.4 pp per subject) is much smaller than the differences between
 subjects, so the gap to the paper is not caused by an unlucky seed.
 
@@ -282,8 +282,8 @@ tried changes that address overfitting and the shift between sessions and betwee
   highest validation accuracy (ties broken by the lower validation loss) are restored, and the
   test set is evaluated **once**. As a second test-free rule, fixed in advance, we also report
   the weights after all 100 epochs (the M1 "clean" rule).
-- **3 seeds** (20200220, 1, 2) for every row except the Conformer in LOSO (L4, 1 seed for
-  compute reasons). The values are the mean over the 9 subjects (or folds), then mean ± std over
+- **3 seeds** (20200220, 1, 2) for every row except the Conformer in LOSO (L4, only
+  seed 20200220). The values are the mean over the 9 subjects (or folds), then mean ± std over
   the seeds.
 - Note on EA: for the test session, R is computed from the unlabeled test trials of that
   session, as in the original EA method. No test labels are used anywhere.
@@ -348,7 +348,7 @@ checkpoints come from the noisy 48-trial validation set (see Discussion).
 - **Unseen subjects are much harder.** Even the best LOSO model (53.6 %) is 17 pp below the
   within-subject model with EA (70.8 %). LOSO validation accuracy (~68 %) is far above LOSO
   test accuracy (~51 %), because the validation trials come from the 8 training subjects, so
-  validation does not measure transfer to a new person. Subjects 2, 5 and 7 stay below 45 % even
+  validation does not measure transfer to a new person. Subjects 2, 5, 6 and 7 stay below 45 % even
   with EA and augmentation. This is the motivation for Milestone 3 (a few calibration trials,
   fine-tuning).
 - **Validation-based selection is noisy.** The validation set has only 48 trials per subject.
@@ -433,7 +433,7 @@ For each target subject k (9 folds) and each seed (20200220, 1, 2):
   rule fixed in advance, because a new user cannot provide 48 extra labeled trials for early
   stopping. The valid-selected checkpoint is reported as a secondary result.
 - **Tuning on validation only:** the learning rate (scratch: 6.25e-4 / 2e-3) and the fine-tuning
-  setting (all layers or only the classifier; lr 1e-4 / 6.25e-4 / 2e-3) were chosen by the mean
+  setting (all layers with lr 1e-4 / 6.25e-4, or only the classifier with lr 6.25e-4 / 2e-3) were chosen by the mean
   validation accuracy over all subjects and n, with seed 20200220. One setting is used for every
   subject and n. Result (`results_m3/selected.json`): scratch lr 2e-3 (validation 50.0 % vs.
   49.9 %), and fine-tuning **all layers** with lr 6.25e-4 (validation 59.0 %). Training only the
@@ -469,7 +469,9 @@ accuracy (%), 3 seeds, model after the full budget:
 | 240 | 72.03 ± 0.23 | 50.77 ± 0.52 | **72.87 ± 0.16** | +0.84 ± 0.31 |
 
 References from earlier milestones: M2 L1 (zero-shot LOSO + EA) 50.87 %, M2 E4 (within-subject,
-240 trials + session EA, valid-selected) 70.77 %. The full tables, including n = 16 for the session
+240 trials + session EA, valid-selected) 70.77 %. "Align only" with session alignment is the L1
+setting, re-trained for M3 to save the weights (`results_m3/pretrain/`). It gives 50.77 % instead
+of 50.87 %, because GPU runs are not bit-identical. The full tables, including n = 16 for the session
 protocol, the validation accuracy and per-subject values, are in
 [`results_m3/summary.md`](results_m3/summary.md).
 
@@ -521,7 +523,7 @@ accuracy is 50.8 %. The table shows the accuracy drop in pp, mean over subjects,
 **Answer to the research question.**
 - **Pretraining reduces the number of calibration trials a lot.** With 8 trials (2 per class,
   well under a minute of imagery), fine-tuning reaches 52.0 %, against 32.9 % when training from
-  scratch (+19.1 pp). Training from scratch needs 64 trials to reach 50 %. With 64 trials,
+  scratch (+19.1 pp). Training from scratch needs 64 trials to reach about the same level (49.7 %). With 64 trials,
   fine-tuning (60.8 %) beats training from scratch with 128 (58.8 %), so pretraining **at least
   halves** the calibration needed for a given accuracy up to ~60 %.
 - **The benefit shrinks to zero with a full calibration session.** At 240 trials, fine-tuning and
@@ -552,8 +554,9 @@ accuracy is 50.8 %. The table shows the accuracy drop in pp, mean over subjects,
 - *Which classes:* the cross-subject model transfers the hand classes best (align-only recall
   58 % left / 49 % right at n = 16) and **feet** worst (35 %, confused with tongue and left hand). The
   first labeled trials mainly fix the feet class (50 % after fine-tuning with 16 trials).
-- *Checkpoint rule:* the valid-selected checkpoint is never better than the fixed-budget model
-  by more than 0.1 pp, and up to 1.4 pp worse. This confirms the M2 observation that 48 validation trials are too few to choose
+- *Checkpoint rule:* averaged over seeds, the valid-selected checkpoint is at most 0.14 pp better
+  than the fixed-budget model (n = 8) and up to 0.8 pp worse (n ≥ 64), in both alignment
+  protocols. This confirms the M2 observation that 48 validation trials are too few to choose
   epochs reliably, so the fixed budget is the better primary rule.
 
 **Channels and bands.** The model relies mostly on the sensorimotor electrodes (C3, C4, CPz,
@@ -602,17 +605,19 @@ Removing the mu band hurts tongue and right hand most, and removing high beta hu
 
 ```bash
 python src/prepare_data.py --subjects all --save-npz ../data_npz   # cached arrays (once, as in M2)
-bash run_m3.sh python ../data_npz ../models_m3                      # pretraining, tuning, main runs, occlusion
-python src/summarize_m3.py                                           # results_m3/summary.{md,csv}
-python src/stats_m3.py                                               # results_m3/stats.{md,json}
+bash run_m3.sh python ../data_npz ../models_m3                      # all 5 steps listed below
+python src/summarize_m3.py                                           # tables only: results_m3/summary.{md,csv}
+python src/stats_m3.py                                               # tests only: results_m3/stats.{md,json}
 ```
 
 `run_m3.sh` runs, in order:
 1. LOSO pretraining with saved weights (`improve.py --save-model ../models_m3`, ~16 min)
 2. the tuning runs on validation, then `summarize_m3.py --select` → `results_m3/selected.json`
 3. the main runs with the selected settings (3 seeds × 2 alignment references)
-4. the subject-level significance tests (`stats_m3.py`)
-5. the occlusion analysis
+4. the result tables (`summarize_m3.py`) and the subject-level significance tests (`stats_m3.py`)
+5. the occlusion analysis (`analyze_m3.py`)
+
+The last two commands only rebuild the tables and tests from the stored results.
 
 All calibration runs together took ≈ 2 h on the RTX 5050 laptop GPU. Finished subjects are
 skipped, so the script can be restarted. The model weights (`*.pt`) are not committed, because
@@ -623,8 +628,11 @@ python src/calibrate.py --method finetune --scope full --lr 6.25e-4 --ea-ref cal
 python src/calibrate.py --method scratch --lr 2e-3 --ea-ref calib --n-trials 8,240 --subjects 3
 ```
 
+Subjects that already have a result file are skipped; add `--out-dir <new folder>` or
+`--overwrite` to train a stored setting again.
+
 `notebooks/03_calibration.ipynb` loads the stored results (`RERUN = True` runs everything again).
-Results: `results_m3/calib/<method>_<ea-ref>[_<scope>]_lr<lr>_seed<seed>/subject_XX.json` (all n,
+Results: `results_m3/calib/<method>_<ea-ref>[_<scope>][_lr<lr>]_seed<seed>/subject_XX.json` (all n,
 validation curves, test predictions), `results_m3/pretrain/` (the LOSO runs) and
 `results_m3/analysis/occlusion.json`. The environment is the same as in M2 (braindecode 2.0.0,
 RTX 5050).

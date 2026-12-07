@@ -2,7 +2,8 @@
 # On Colab/Kaggle keep the pre-installed torch and install only:
 braindecode==1.8.1
 moabb==1.7.2
-# Milestones 2-3 ran with braindecode 2.0.0; improve.py / calibrate.py work with 1.8.1 and 2.0.0.
+# Milestones 2-3 ran with braindecode 2.0.0. improve.py was also run with 1.8.1 (REPRODUCTION_M2_MAC.md);
+# calibrate.py / analyze_m3.py were only run with 2.0.0.
 # Analysis and notebooks (mostly installed together with braindecode, listed for completeness):
 pandas
 matplotlib
