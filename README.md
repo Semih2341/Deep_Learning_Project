@@ -90,6 +90,7 @@ tutorial does. Shapes for all 9 subjects are in `results/data_splits.json`.
 ├── REPRODUCTION_M2_MAC.md   # comparison of that re-run with results_m2/
 ├── run_m2.sh                # runs every M2 experiment
 ├── run_m3.sh                # runs every M3 experiment
+├── presentation/            # final presentation (8 Dec 2026): CetinxBen_presentation.{pdf,pptx}
 └── requirements.txt
 ```
 
