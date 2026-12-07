@@ -225,14 +225,24 @@ Keeping the frequencies below 4 Hz helps subjects 2, 3, 6 and 8 (about +5 pp eac
 
 ### Environment
 
-| | |
-|---|---|
-| Hardware | Apple M1, CPU only (macOS 15.3) |
-| Software | Python 3.11.9, PyTorch 2.14.1, braindecode 1.8.1, MOABB 1.7.2, MNE 1.13.2, skorch 1.4.0 |
-| Training time | ≈ 9 min per subject for 100 epochs (≈ 6 s / epoch); 81 min for all 9 subjects in `clean` mode (first run; ≈ 52 min in later runs) |
+Milestone 1 was run on two machines with the same code, seeds and split. The tables above come
+from Semih Çetin's machine (`results/`). Lovas Máté Benedek re-ran everything independently on
+a second machine (`results_gpu/`, details in [`REPRODUCTION_GPU.md`](REPRODUCTION_GPU.md)).
 
-The versions are also stored in every result file (`env` field). The same code runs on a
-Colab/Kaggle GPU through `notebooks/01_reproduce.ipynb`.
+| | Semih Çetin (`results/`) | Lovas Máté Benedek (`results_gpu/`) |
+|---|---|---|
+| Hardware | Apple M1, CPU only | NVIDIA GeForce RTX 5050 Laptop GPU (8 GB) |
+| OS | macOS 15.3 | Windows 11 |
+| Software | Python 3.11.9, PyTorch 2.14.1, braindecode 1.8.1, MOABB 1.7.2, MNE 1.13.2, skorch 1.4.0 | Python 3.12.10, PyTorch 2.11.0+cu128, braindecode 1.8.1, MOABB 1.7.2, MNE 1.13.2, skorch 1.4.0 |
+| Training time (100 epochs) | ≈ 9 min per subject (≈ 6 s / epoch); 81 min for all 9 subjects in `clean` mode (first run; ≈ 52 min in later runs) | ≈ 20–35 s per subject (median); a few subjects took longer, depending on the laptop's power state |
+| Mean, `clean` 4–38 Hz (3 seeds) | 70.11 ± 0.16 % | 69.97 ± 0.12 % |
+
+The two machines agree within 0.14 pp, so the M1 results do not depend on the hardware or the
+PyTorch version. Results for a given seed are not bit-identical, because CPU and cuDNN kernels
+add floating-point numbers in a different order. Milestones 2 and 3 were trained on the second
+machine, with braindecode 2.0.0 (see their Environment notes). The versions are also stored in
+every result file (`env` field). The same code runs on a Colab/Kaggle GPU through
+`notebooks/01_reproduce.ipynb`.
 
 
 ## Milestone 2 – Improve
