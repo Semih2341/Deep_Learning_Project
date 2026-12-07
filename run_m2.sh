@@ -23,5 +23,5 @@ done
 for seed in 20200220 1 2; do
   run --protocol within --model conformer --seed $seed
 done
-# EEGConformer LOSO is ~1.5 h per seed on an RTX 5050 laptop GPU: one seed
+# EEGConformer LOSO: one seed only (≈ 12 min on an RTX 5050 laptop GPU)
 run --protocol loso --model conformer --ea --seed 20200220
